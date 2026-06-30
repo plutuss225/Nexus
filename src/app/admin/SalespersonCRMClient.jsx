@@ -524,15 +524,15 @@ export default function SalespersonCRMClient({
   });
 
   let myUnits = [];
-  if (userId === 'SR-9999') {
+  if (userId === 'SR-9999' || userId === 'SR-1001') {
     myUnits = validUnits.filter(u => ['1', '2'].includes(u.floor));
-  } else if (userId === 'SR-1111') {
+  } else if (userId === 'SR-1111' || userId === 'SR-1002') {
     myUnits = validUnits.filter(u => ['3', '4'].includes(u.floor));
-  } else if (userId === 'SR-2222') {
+  } else if (userId === 'SR-2222' || userId === 'SR-1003') {
     myUnits = validUnits.filter(u => ['5', '6'].includes(u.floor));
-  } else if (userId === 'SR-3333') {
+  } else if (userId === 'SR-3333' || userId === 'SR-1004') {
     myUnits = validUnits.filter(u => ['7', '8'].includes(u.floor));
-  } else if (userId === 'SR-4444') {
+  } else if (userId === 'SR-4444' || userId === 'SR-1005') {
     myUnits = validUnits.filter(u => ['9', '10'].includes(u.floor));
   } else {
     myUnits = validUnits.slice(0, 20);
@@ -563,7 +563,32 @@ export default function SalespersonCRMClient({
     return `₹ ${value.toLocaleString('en-IN')}`;
   };
 
-  const myBuyerDetails = buyers.filter(b => myUnits.some(u => u.unit_id === b.unit_id));
+  const myBuyerDetails = buyers.filter(b => {
+    // 1. Check if there is a unit assignment inquiry for this unit assigned to the salesperson
+    const unitInq = inquiries.find(inq => 
+      inq.source === `UNIT_ASSIGNMENT_${b.unit_id}` && 
+      (inq.status || '').endsWith(`|${userId}`)
+    );
+    if (unitInq) return true;
+
+    // 2. Check if there is any converted/booked inquiry for this buyer's details
+    const buyerUser = allUsers.find(u => u.username === b.username);
+    const generalInq = inquiries.find(inq => {
+      const statusParts = (inq.status || '').split('|');
+      if (statusParts.length <= 1 || statusParts[1] !== userId) return false;
+      
+      const nameMatch = inq.name && b.username && inq.name.toLowerCase() === b.username.toLowerCase();
+      const phoneMatch = buyerUser && inq.phone === buyerUser.phone;
+      const emailMatch = buyerUser && inq.email === buyerUser.email;
+      const fullNameMatch = buyerUser && buyerUser.full_name && inq.name && inq.name.toLowerCase() === buyerUser.full_name.toLowerCase();
+      
+      return nameMatch || phoneMatch || emailMatch || fullNameMatch;
+    });
+    if (generalInq) return true;
+
+    // 3. Fallback: floor assignment
+    return myUnits.some(u => u.unit_id === b.unit_id);
+  });
   const closedRevenueSecured = myBuyerDetails.reduce((sum, b) => sum + parsePrice(b.amount_paid), 0);
   const closedRevenueTotal = myBuyerDetails.reduce((sum, b) => sum + parsePrice(b.total_amount), 0);
 
@@ -1273,31 +1298,44 @@ export default function SalespersonCRMClient({
             </div>
 
             {/* Collection Targets */}
-            <div className="responsive-grid-2col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem' }}>
-              <div className="widget-card" style={{ background: 'white', borderRadius: '12px', padding: '2rem', border: '1px solid #f1f3f5' }}>
-                <h3 className="serif" style={{ margin: '0 0 1.25rem 0', fontSize: '1.25rem', color: 'var(--vanya-green)' }}>Quarterly Target Collections</h3>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
-                  <svg width="100" height="100" viewBox="0 0 36 36" style={{ transform: 'rotate(-90deg)' }}>
-                    <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#eee" strokeWidth="3" />
-                    <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#D9A036" strokeDasharray="64, 100" strokeWidth="3" />
-                    <text x="18" y="20.5" fill="var(--vanya-green)" fontSize="6.5" textAnchor="middle" fontWeight="bold" style={{ transform: 'rotate(90deg)', transformOrigin: '18px 18px' }}>64%</text>
-                  </svg>
-                  <div>
-                    <span style={{ fontSize: '0.8rem', color: '#4b5563', display: 'block' }}>Total Collections Target: <strong>₹ 5.00 Cr</strong></span>
-                    <span style={{ fontSize: '0.8rem', color: '#4b5563', display: 'block' }}>Achieved Collections: <strong style={{ color: '#d9a036' }}>₹ 3.20 Cr</strong></span>
-                    <span style={{ fontSize: '0.75rem', color: '#9ca3af', display: 'block', marginTop: '0.5rem' }}>Remaining to hit commission quota: ₹ 1.80 Cr</span>
+            {(() => {
+              const totalTarget = 50000000; // ₹ 5.00 Cr
+              const achievedCollections = closedRevenueSecured;
+              const remainingCollections = Math.max(0, totalTarget - achievedCollections);
+              const achievedPercentage = Math.min(100, Math.round((achievedCollections / totalTarget) * 100));
+
+              return (
+                <div className="responsive-grid-2col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem' }}>
+                  <div className="widget-card" style={{ background: 'white', borderRadius: '12px', padding: '2rem', border: '1px solid #f1f3f5' }}>
+                    <h3 className="serif" style={{ margin: '0 0 1.25rem 0', fontSize: '1.25rem', color: 'var(--vanya-green)' }}>Quarterly Target Collections</h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
+                      <svg width="100" height="100" viewBox="0 0 36 36" style={{ transform: 'rotate(-90deg)' }}>
+                        <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#eee" strokeWidth="3" />
+                        <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#D9A036" strokeDasharray={`${achievedPercentage}, 100`} strokeWidth="3" />
+                        <text x="18" y="20.5" fill="var(--vanya-green)" fontSize="6.5" textAnchor="middle" fontWeight="bold" style={{ transform: 'rotate(90deg)', transformOrigin: '18px 18px' }}>{achievedPercentage}%</text>
+                      </svg>
+                      <div>
+                        <span style={{ fontSize: '0.8rem', color: '#4b5563', display: 'block' }}>Total Collections Target: <strong>{formatPriceCr(totalTarget)}</strong></span>
+                        <span style={{ fontSize: '0.8rem', color: '#4b5563', display: 'block' }}>Achieved Collections: <strong style={{ color: '#d9a036' }}>{formatPriceCr(achievedCollections)}</strong></span>
+                        <span style={{ fontSize: '0.75rem', color: '#9ca3af', display: 'block', marginTop: '0.5rem' }}>
+                          {remainingCollections > 0 
+                            ? `Remaining to hit commission quota: ${formatPriceCr(remainingCollections)}`
+                            : "Commission quota achieved! 🎉"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="widget-card" style={{ background: 'white', borderRadius: '12px', padding: '2rem', border: '1px solid #f1f3f5', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                    <h3 className="serif" style={{ margin: '0 0 0.8rem 0', fontSize: '1.25rem', color: 'var(--vanya-green)' }}>Direct WhatsApp Outreach</h3>
+                    <p className="text-muted" style={{ margin: '0 0 1.25rem 0', fontSize: '0.78rem' }}>Directly connect with your assigned clients via pre-built templates.</p>
+                    <button onClick={() => setActiveTab('leads')} className="btn-primary" style={{ background: '#25d366', color: 'white', border: 'none', borderRadius: '8px', padding: '0.8rem 1rem', cursor: 'pointer', fontWeight: 'bold' }}>
+                      💬 OPEN CLIENT WHATSAPP LIST
+                    </button>
                   </div>
                 </div>
-              </div>
-
-              <div className="widget-card" style={{ background: 'white', borderRadius: '12px', padding: '2rem', border: '1px solid #f1f3f5', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                <h3 className="serif" style={{ margin: '0 0 0.8rem 0', fontSize: '1.25rem', color: 'var(--vanya-green)' }}>Direct WhatsApp Outreach</h3>
-                <p className="text-muted" style={{ margin: '0 0 1.25rem 0', fontSize: '0.78rem' }}>Directly connect with your assigned clients via pre-built templates.</p>
-                <button onClick={() => setActiveTab('leads')} className="btn-primary" style={{ background: '#25d366', color: 'white', border: 'none', borderRadius: '8px', padding: '0.8rem 1rem', cursor: 'pointer', fontWeight: 'bold' }}>
-                  💬 OPEN CLIENT WHATSAPP LIST
-                </button>
-              </div>
-            </div>
+              );
+            })()}
 
           </div>
         )}
